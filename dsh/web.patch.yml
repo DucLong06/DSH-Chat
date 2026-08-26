@@ -1,0 +1,14 @@
+# Cordis patch overlay applied by `dsh web --patch`.
+#
+# dsh binds its web server to 127.0.0.1 by design: it has no authentication and
+# its API can execute code, so it must never be reachable directly. We rebind it
+# to 0.0.0.0 *inside the container only* — the container publishes no port to the
+# host, and the only route in is Caddy, which authenticates every request first.
+#
+# This uses the official plugin id `@deepseek-ai/dsh-host-webserver`; nothing
+# here is patched at the source level.
+- id: webserver
+  name: '@deepseek-ai/dsh-host-webserver'
+  config:
+    host: '0.0.0.0'
+    port: !!js ctx.webStartup.port ?? 3080

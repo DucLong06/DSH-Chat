@@ -1,0 +1,13 @@
+# Local configuration and state
+.env
+hub/data/
+backups/
+
+# Generated per-user Caddy routes; the placeholder is the only one committed
+caddy/users/*.caddy
+!caddy/users/00-placeholder.caddy
+
+# Python
+__pycache__/
+*.pyc
+.venv/

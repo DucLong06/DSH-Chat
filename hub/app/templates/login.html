@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Sign in · ChatDSH{% endblock %}
+{% block body_class %}centered{% endblock %}
+
+{% block content %}
+<main class="card">
+  <h1 class="brand">ChatDSH</h1>
+  <p class="sub">Sign in to your workspace</p>
+
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{ next }}">
+
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autofocus required
+           autocapitalize="none" spellcheck="false">
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+    <button type="submit">Sign in</button>
+  </form>
+
+  <p class="hint">No account? Ask your administrator to create one.</p>
+</main>
+{% endblock %}

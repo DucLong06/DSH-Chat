@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Admin · ChatDSH{% endblock %}
+
+{% block content %}
+<header class="topbar">
+  <span class="brand small">ChatDSH <span class="tag">admin</span></span>
+  <nav>
+    <a href="/">My workspace</a>
+    <a href="/logout">Sign out ({{ user["name"] }})</a>
+  </nav>
+</header>
+
+<main class="page">
+  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+  <section>
+    <h2>Accounts</h2>
+    <p class="sub">Each account gets its own container and its own two volumes. Stopping a
+      workspace never touches its data.</p>
+
+    <table>
+      <thead>
+        <tr><th>User</th><th>Role</th><th>Workspace</th><th>Reset password</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td class="mono">{{ u.name }}</td>
+          <td>{{ "admin" if u.is_admin else "user" }}</td>
+          <td><span class="status status-{{ u.status }}">{{ u.status }}</span></td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.name }}/password" class="inline">
+              <input type="password" name="password" placeholder="new password" required>
+              <button type="submit" class="secondary">Set</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.name }}/delete" class="inline"
+                  onsubmit="return confirm('Delete {{ u.name }}?\n\nTick “also delete data” first if you want the volumes destroyed too — that cannot be undone.');">
+              <label class="check"><input type="checkbox" name="purge" value="1"> also delete data</label>
+              <button type="submit" class="danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Add an account</h2>
+    <form method="post" action="/admin/users" class="row">
+      <div>
+        <label for="new-username">Username</label>
+        <input id="new-username" name="username" required autocapitalize="none" spellcheck="false"
+               pattern="[a-z][a-z0-9-]{1,30}" title="lowercase letters, digits and hyphens; starts with a letter">
+      </div>
+      <div>
+        <label for="new-password">Password</label>
+        <input id="new-password" name="password" type="password" required>
+      </div>
+      <div class="checkwrap">
+        <label class="check"><input type="checkbox" name="is_admin" value="1"> administrator</label>
+      </div>
+      <button type="submit">Create</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Model provider keys</h2>
+    <p class="sub">One key per provider, shared by every account. Keys are injected into each
+      container as an environment variable and referenced from the user's
+      <span class="mono">settings.yaml</span> — they are never written into a volume.
+      Saving re-creates every workspace so the new key takes effect; sessions and files are kept.</p>
+
+    <form method="post" action="/admin/credentials">
+      {% for p in providers %}
+        <div class="provider">
+          <div class="provider-head">
+            <strong>{{ p.label }}</strong>
+            <span class="mono dim">{{ p.key_env }}</span>
+            {% if p.is_set %}<span class="badge ok">set · {{ p.masked }}</span>
+            {% else %}<span class="badge">not set</span>{% endif %}
+          </div>
+          <input name="key_{{ p.id }}" type="password" autocomplete="off"
+                 placeholder="{{ 'leave blank to keep current key' if p.is_set else 'paste API key' }}">
+          {% if p.is_set %}
+            <label class="check"><input type="checkbox" name="clear_{{ p.id }}" value="1"> clear</label>
+          {% endif %}
+          {% if p.custom %}
+            <div class="row tight">
+              <div>
+                <label for="custom_base_url">Base URL</label>
+                <input id="custom_base_url" name="custom_base_url" value="{{ p.base_url_value }}"
+                       placeholder="https://gateway.example/v1">
+              </div>
+              <div>
+                <label for="custom_model">Model id</label>
+                <input id="custom_model" name="custom_model" value="{{ p.model_value }}"
+                       placeholder="my-model">
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <button type="submit">Save keys &amp; re-create workspaces</button>
+    </form>
+  </section>
+
+  <footer class="meta">
+    image <span class="mono">{{ image }}</span> ·
+    idle stop after <span class="mono">{{ session_duration }}</span>
+  </footer>
+</main>
+{% endblock %}

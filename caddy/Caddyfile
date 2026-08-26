@@ -1,0 +1,62 @@
+{
+	# Admin API stays on its default localhost:2019 *inside* this container so
+	# `docker exec caddy caddy reload` works. It is never published to the host
+	# and other containers cannot reach another container's loopback.
+	email "{$ACME_EMAIL}"
+}
+
+{$SITE_ADDRESS} {
+	log
+
+	# Empty by default (a real domain gets a Let's Encrypt certificate
+	# automatically). Set CADDY_TLS="tls internal" when the server has an IP but
+	# no domain yet: the browser warns once, and after you accept it the origin
+	# is still a secure context, which the dsh frontend requires.
+	{$CADDY_TLS}
+
+	# ── Hub: login form, admin panel, its own assets ────────────────────────
+	# These must stay outside the forward_auth block, otherwise logging in
+	# would require being logged in.
+	handle /login* {
+		reverse_proxy hub:8000
+	}
+	handle /logout* {
+		reverse_proxy hub:8000
+	}
+	handle /admin* {
+		reverse_proxy hub:8000
+	}
+	handle /_hub/* {
+		reverse_proxy hub:8000
+	}
+	handle /healthz {
+		reverse_proxy hub:8000
+	}
+
+	# ── Everything else: the user's own dsh Web UI ──────────────────────────
+	handle {
+		# `route` is what makes this run in the order written. Caddy otherwise
+		# sorts directives by its own standard order, which puts request_header
+		# *after* forward_auth — deleting the very header forward_auth just set,
+		# so no per-user route would ever match.
+		route {
+			# Strip any client-supplied Remote-User before authenticating, so a
+			# forged `Remote-User: alice` header cannot reach the route matchers.
+			request_header -Remote-User
+
+			# hub returns 200 + Remote-User when the session cookie is valid,
+			# or a 302 to /login when it is not. Caddy copies a non-2xx response
+			# straight back to the browser, which then follows the redirect.
+			forward_auth hub:8000 {
+				uri /auth
+				copy_headers Remote-User
+			}
+
+			# One generated file per user; each matches on Remote-User and
+			# proxies to that user's container, waking it through Sablier first.
+			import /etc/caddy/users/*.caddy
+
+			respond "No workspace is provisioned for this account." 403
+		}
+	}
+}

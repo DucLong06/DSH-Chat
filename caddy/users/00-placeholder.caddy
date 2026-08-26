@@ -1,0 +1,3 @@
+# Placeholder so `import /etc/caddy/users/*.caddy` always matches at least one
+# file — Caddy fails to load when an import glob matches nothing.
+# The hub writes one <user>.caddy file next to this one for every account.

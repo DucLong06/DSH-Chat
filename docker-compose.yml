@@ -1,0 +1,117 @@
+# Per-user dsh containers are deliberately NOT defined here — the hub creates
+# them on demand and attaches them to the same `dshnet` network, so Caddy can
+# reach them by container name.
+
+services:
+  caddy:
+    build: ./caddy
+    container_name: chatdsh-caddy
+    ports:
+      # Must agree with SITE_ADDRESS. local: "8080:8080" / "8443:8443".
+      # prod (SITE_ADDRESS=a domain): "80:80" / "443:443".
+      - "${CADDY_PORT_HTTP:-8080:8080}"
+      - "${CADDY_PORT_HTTPS:-8443:443}"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      CADDY_TLS: ${CADDY_TLS:-}
+      # Go honours HTTP_PROXY, and Docker daemons configured with a proxy inject
+      # it into every container — which would send Caddy's requests to its own
+      # upstreams out through that proxy. Default to no proxy and bypass
+      # everything; set SERVICE_HTTP_PROXY only if this host needs a proxy to
+      # reach the internet (Caddy does, for ACME).
+      HTTP_PROXY: ${SERVICE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${SERVICE_HTTP_PROXY:-}
+      http_proxy: ${SERVICE_HTTP_PROXY:-}
+      https_proxy: ${SERVICE_HTTP_PROXY:-}
+      NO_PROXY: ${SERVICE_NO_PROXY:-*}
+      no_proxy: ${SERVICE_NO_PROXY:-*}
+    volumes:
+      # The whole directory, not the individual files: a bind mount of a single
+      # file keeps pointing at the inode it was created with, so editing the
+      # Caddyfile on the host would leave the container reading the old one.
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [dshnet]
+    restart: unless-stopped
+    healthcheck:
+      # Hits Caddy's own admin API, so it does not depend on the hub being up.
+      # --noproxy matters on hosts where the Docker daemon injects http_proxy
+      # into every container: without it this loopback call goes out to the
+      # proxy and comes back 403.
+      test: ["CMD", "curl", "-sf", "--noproxy", "*", "-o", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  sablier:
+    image: sablierapp/sablier:1.17.0
+    container_name: chatdsh-sablier
+    command:
+      - start
+      - --provider.name=docker
+    volumes:
+      # Read-only is enough: Sablier only starts and stops containers.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [dshnet]
+    restart: unless-stopped
+
+  hub:
+    build: ./hub
+    container_name: chatdsh-hub
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-changeme}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      DSH_IMAGE: ${DSH_IMAGE:-chatdsh/dsh:0.1.1-rc.2}
+      DSH_NETWORK: dshnet
+      SABLIER_URL: http://sablier:10000
+      SESSION_DURATION: ${SESSION_DURATION:-10m}
+      USER_HTTP_PROXY: ${USER_HTTP_PROXY:-}
+      USER_NO_PROXY: ${USER_NO_PROXY:-localhost,127.0.0.1}
+      USER_MEMORY: ${USER_MEMORY:-1g}
+      USER_CPUS: ${USER_CPUS:-1}
+      CADDY_CONTAINER: chatdsh-caddy
+      CADDY_USERS_DIR: /caddy-users
+      HUB_DATA_DIR: /data
+      DSH_KEY_DEEPSEEK: ${DSH_KEY_DEEPSEEK:-}
+      DSH_KEY_OPENAI: ${DSH_KEY_OPENAI:-}
+      DSH_KEY_ANTHROPIC: ${DSH_KEY_ANTHROPIC:-}
+      DSH_KEY_CUSTOM: ${DSH_KEY_CUSTOM:-}
+      DSH_CUSTOM_BASE_URL: ${DSH_CUSTOM_BASE_URL:-}
+      DSH_CUSTOM_MODEL: ${DSH_CUSTOM_MODEL:-}
+      # Go honours HTTP_PROXY, and Docker daemons configured with a proxy inject
+      # it into every container — which would send Caddy's requests to its own
+      # upstreams out through that proxy. Default to no proxy and bypass
+      # everything; set SERVICE_HTTP_PROXY only if this host needs a proxy to
+      # reach the internet (Caddy does, for ACME).
+      HTTP_PROXY: ${SERVICE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${SERVICE_HTTP_PROXY:-}
+      http_proxy: ${SERVICE_HTTP_PROXY:-}
+      https_proxy: ${SERVICE_HTTP_PROXY:-}
+      NO_PROXY: ${SERVICE_NO_PROXY:-*}
+      no_proxy: ${SERVICE_NO_PROXY:-*}
+    volumes:
+      # The hub is the spawner: it needs the socket to create user containers
+      # and to reload Caddy. User containers never get it.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./caddy/users:/caddy-users
+      - hub-data:/data
+    networks: [dshnet]
+    depends_on:
+      caddy:
+        condition: service_healthy
+    restart: unless-stopped
+    # No published port: only reachable through Caddy.
+
+networks:
+  dshnet:
+    name: dshnet
+
+volumes:
+  caddy-data:
+  caddy-config:
+  hub-data:
