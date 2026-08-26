@@ -78,10 +78,18 @@ without it agents cannot reach any model API, and the failure carries no useful 
 ## 4. Bring it up
 
 ```bash
-docker build -t chatdsh/dsh:0.1.1-rc.2 dsh/
-docker compose up -d --build
-docker compose logs -f caddy      # watch the certificate being issued
+./scripts/deploy.sh
 ```
+
+It checks the things that otherwise fail later and confusingly — Docker usable, inotify raised,
+no `<...>` left in `.env`, `SESSION_SECRET` present, `ADMIN_PASSWORD` changed, the domain
+actually resolving — then builds the workspace image, starts the stack, and waits for it to be
+healthy. `./scripts/deploy.sh --check` runs the checks and changes nothing.
+
+Re-running it is also the upgrade path: pull, run it again.
+
+The long steps are the first two builds. The workspace image is ~570 MB and Caddy is compiled
+from source with the Sablier plugin, so expect a few minutes on a small box.
 
 Then open the site, sign in as the admin, set the provider keys, and create the accounts.
 

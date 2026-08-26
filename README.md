@@ -198,8 +198,12 @@ almost everything:
 
 ## Going to a server
 
-[DEPLOY.md](DEPLOY.md) is the walkthrough; `.env.server.example` is the production template to
-copy over `.env`. The differences from a local run are the listen address, TLS, real secrets,
+```bash
+cp .env.server.example .env    # fill in the four <...> slots
+./scripts/deploy.sh            # checks, builds, starts, waits
+```
+
+[DEPLOY.md](DEPLOY.md) is the walkthrough behind those two lines. The differences from a local run are the listen address, TLS, real secrets,
 a longer idle timeout — and one piece of host tuning (inotify) that is genuinely required.
 
 A server with only an IP and no domain works too: `SITE_ADDRESS=https://<ip>` with
